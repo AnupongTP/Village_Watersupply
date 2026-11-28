@@ -2046,3 +2046,5 @@ footer.note{color:#697278}
 .gf-title .reference-refresh .rr-text{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;}
 @media(max-width:900px){.app-header .main-nav{padding-bottom:12px;}}
 @media(max-width:767px){.app-header .header-brand{flex-basis:100%;}}
+.leaflet-popup-scrolled{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;}
+@media(max-width:767px){#map:has(.leaflet-popup) .leaflet-top,#map:has(.leaflet-popup) .leaflet-bottom.leaflet-left,#prob-map:has(.leaflet-popup) .leaflet-top,#prob-map:has(.leaflet-popup) .leaflet-bottom.leaflet-left,#heroMapStage:has(#map .leaflet-popup) #mapLayerControl{opacity:0;pointer-events:none;}}

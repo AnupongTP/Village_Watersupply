@@ -127,12 +127,14 @@ function addBaseMaps(mp,opts){
   var st=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19});
   sat.addTo(mp); L.control.layers({'🛰️ ดาวเทียม':sat,'🗺️ ถนน (Esri)':st},null,{position:'bottomleft',collapsed:!!(opts&&opts.collapsed)}).addTo(mp);
 }
-function makeCluster(){
-  return L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:60,spiderfyOnMaxZoom:true,disableClusteringAtZoom:18,chunkedLoading:true,chunkInterval:80,
+function makeCluster(opts){
+  return L.markerClusterGroup({removeOutsideVisibleBounds:!(opts&&opts.keepOffscreen),showCoverageOnHover:false,maxClusterRadius:60,spiderfyOnMaxZoom:true,disableClusteringAtZoom:18,chunkedLoading:true,chunkInterval:80,
     iconCreateFunction:function(cl){ var n=cl.getChildCount(), s=n<10?42:n<100?52:n<1000?62:72; return L.divIcon({className:'mc-wrap',iconSize:[s,s],iconAnchor:[s/2,s*1.18],html:'<div class="mc-pin mc-blue" style="width:'+s+'px;height:'+s+'px;"><span style="font-size:'+Math.round(s*.42)+'px;">'+n.toLocaleString('th-TH')+'</span></div>'}); }});
 }
 var map=L.map('map').setView(DEFAULT_CENTER,DEFAULT_ZOOM); addBaseMaps(map);
-var cluster=makeCluster().addTo(map); addExpand(map,'heroMapStage','hero'); bindPopupDetail(map);
+// Public popups (29 Nov 2026): smaller card that scrolls inside instead of overflowing the mobile map; the open popup's marker is kept while panning.
+var compactPopup=options.audience==='PUBLIC', POPUP_OPTS=compactPopup?{maxWidth:250,minWidth:230,maxHeight:260,autoPanPadding:[12,12]}:{maxWidth:275,minWidth:255};
+var cluster=makeCluster({keepOffscreen:compactPopup}).addTo(map); addExpand(map,'heroMapStage','hero'); bindPopupDetail(map);
 var mapState={color:'ops',typesOn:true,types:null,statusOn:false,statuses:null,probOn:false,probs:null,dists:null};
 var C_RING=null;
 function markerStyle(s){
@@ -158,7 +160,7 @@ function popup(s){
   var gm='https://www.google.com/maps?q='+s.lat+','+s.lng+'&z=17', ap='https://maps.apple.com/?ll='+s.lat+','+s.lng+'&q='+encodeURIComponent(s.nm||'ระบบประปา');
   var dmg=s.np>0?'<div class="popup-damage-badge">⚠️ '+probNames(s).join(', ')+'</div>':'';
   var detail=options.onOpenSystem?'<button type="button" class="popup-nav-btn popup-detail-btn" data-open-system="'+esc(s.id)+'">📋 ดูรายละเอียด</button>':'';
-  return '<div style="font-family:\'Sarabun\',sans-serif;width:255px;font-size:13px;"><b style="color:#0d47a1;font-size:14px;">'+esc(s.nm||'ระบบประปา')+'</b><div style="color:#666;font-size:11.5px;margin-top:2px;">'+glyphOf(s)+' '+esc(L_ST[s.st]||s.st)+' · '+esc(s.d)+' · '+esc(s.vn)+(s.vno?' ม.'+esc(s.vno):'')+'</div>'+dmg
+  return '<div style="font-family:\'Sarabun\',sans-serif;width:'+(compactPopup?230:255)+'px;font-size:'+(compactPopup?12.5:13)+'px;"><b style="color:#0d47a1;font-size:14px;">'+esc(s.nm||'ระบบประปา')+'</b><div style="color:#666;font-size:11.5px;margin-top:2px;">'+glyphOf(s)+' '+esc(L_ST[s.st]||s.st)+' · '+esc(s.d)+' · '+esc(s.vn)+(s.vno?' ม.'+esc(s.vno):'')+'</div>'+dmg
    +'<div style="font-size:12px;color:#333;line-height:1.8;margin:6px 0;"><div>⚙️ สถานะ: '+esc(L_OPS[s.ops]||'–')+'</div><div>🧪 น้ำดื่ม: '+esc(L_DQ[s.dq]||'–')+' · น้ำใช้: '+esc(L_UQ[s.uq]||'–')+'</div><div>💧 ความเพียงพอ: '+esc(L_QTY[s.qty]||'–')+'</div><div>🕰️ อายุ: '+(s.age!=null?s.age+' ปี (สร้าง พ.ศ. '+s.yr+')':'ไม่ทราบ')+'</div><div>🏠 ครัวเรือนที่รับน้ำ: '+(s.hh!=null?fmt(s.hh):'ไม่ระบุ')+'</div><div>🏛️ '+esc(s.la||'–')+' · '+esc(L_OT[s.ot]||'–')+'</div><div style="color:#999;font-size:11px;">📍 '+s.lat.toFixed(5)+', '+s.lng.toFixed(5)+(s.co?' <span style="color:#e65100;">(นอกพื้นที่พะเยา)</span>':'')+'</div></div>'
    +detail+'<a href="'+esc(gm)+'" target="_blank" rel="noopener" class="popup-nav-btn">🗺️ นำทางด้วย Google Maps</a><a href="'+esc(ap)+'" target="_blank" rel="noopener" style="display:block;margin-top:5px;text-align:center;font-size:11px;color:#888;text-decoration:none;">🍎 Apple Maps</a></div>';
 }
@@ -176,7 +178,7 @@ function drawMap(){
  if(!map.getContainer().offsetWidth)return;map.stop();
   var totalIn=FS.length, data=FS.filter(passLayers), arr=[], ll=[];
   cluster.clearLayers();
-  data.forEach(function(s){ if(s.lat==null||s.lng==null) return; var m=L.marker([s.lat,s.lng],{icon:makeIcon(s,markerStyle(s))}); m.bindPopup(popup(s),{maxWidth:275,minWidth:255}); arr.push(m); ll.push([s.lat,s.lng]); });
+  data.forEach(function(s){ if(s.lat==null||s.lng==null) return; var m=L.marker([s.lat,s.lng],{icon:makeIcon(s,markerStyle(s))}); m.bindPopup(popup(s),POPUP_OPTS); arr.push(m); ll.push([s.lat,s.lng]); });
   cluster.addLayers(arr);
   $('n-map').textContent='('+fmt(arr.length)+' จุดที่มีพิกัด)';
   var noXY=FS.filter(function(s){return s.lat==null;}).length, co=FS.filter(function(s){return s.co;}).length;
@@ -210,7 +212,7 @@ function drawMap(){
 
 // ---------- แผนที่แท็บปัญหา (เหมือนแท็บแหล่งน้ำชำรุด) ----------
 var pmap=null,pcl=null,pmarks={},dfState={d:'',st:'',problem:null,pick:null};
-function ensurePmap(){ if(pmap) return; pmap=L.map('prob-map').setView(DEFAULT_CENTER,DEFAULT_ZOOM); addBaseMaps(pmap); pcl=makeCluster().addTo(pmap); addExpand(pmap,'probMapStage','prob'); bindPopupDetail(pmap); }
+function ensurePmap(){ if(pmap) return; pmap=L.map('prob-map').setView(DEFAULT_CENTER,DEFAULT_ZOOM); addBaseMaps(pmap); pcl=makeCluster({keepOffscreen:compactPopup}).addTo(pmap); addExpand(pmap,'probMapStage','prob'); bindPopupDetail(pmap); }
 function probData(){ return FS.filter(function(s){return s.np>0&&(!dfState.d||s.d===dfState.d)&&(!dfState.st||s.st===dfState.st)&&(!dfState.problem||hasProb(s,dfState.problem));}).sort(function(a,b){return b.np-a.np||a.d.localeCompare(b.d,'th');}); }
 function probEmptyMsg(data,n){
   if(n>0&&data.length>0) return '';
@@ -226,7 +228,7 @@ function renderProblem(keepView){
   $('n-prob').textContent='('+fmt(data.length)+' ระบบ)';
   if($('panel-problem').classList.contains('active')){
     ensurePmap(); pcl.clearLayers(); pmarks={}; var arr=[],ll=[],n=0;
-    data.forEach(function(s){ if(s.lat==null) return; n++; var c=s.np>=3?'#b71c1c':s.np===2?'#e65100':'#f9a825'; var m=L.marker([s.lat,s.lng],{icon:makeIcon(s,{col:c,size:s.pOps?26:22,ring:null}),zIndexOffset:dfState.pick===s.id?1000:0,title:s.nm||''}); m.bindPopup(popup(s),{maxWidth:275,minWidth:255}); m.on('click',function(){ if(dfState.pick!==s.id){ dfState.pick=s.id; renderProblem(true); } }); pmarks[s.id]=m; arr.push(m); ll.push([s.lat,s.lng]); });
+    data.forEach(function(s){ if(s.lat==null) return; n++; var c=s.np>=3?'#b71c1c':s.np===2?'#e65100':'#f9a825'; var m=L.marker([s.lat,s.lng],{icon:makeIcon(s,{col:c,size:s.pOps?26:22,ring:null}),zIndexOffset:dfState.pick===s.id?1000:0,title:s.nm||''}); m.bindPopup(popup(s),POPUP_OPTS); m.on('click',function(){ if(dfState.pick!==s.id){ dfState.pick=s.id; renderProblem(true); } }); pmarks[s.id]=m; arr.push(m); ll.push([s.lat,s.lng]); });
     pcl.addLayers(arr); $('n-prob-map').textContent='('+fmt(n)+' จุดที่มีพิกัด)';
     setMapEmpty('probMapStage',probEmptyMsg(data,n));
     var key=[F.d,F.la,F.st,F.rule,F.q,dfState.d,dfState.st,dfState.problem||''].join('|');
