@@ -6,6 +6,7 @@ function later(callback,ms){var id=window.setTimeout(function(){pendingTimers.de
 function listen(target,type,handler){target.addEventListener(type,handler,{signal:controller.signal});}
 var model=globalThis.VWSReferenceModel;
 var DATA=model.toReferenceDataset(currentDataset), V=DATA.V, S=DATA.S, NOW=model.summarizeSelection(currentDataset).age.referenceYearBE;
+var scopeEmpty=String(options.scopeEmptyMessage||'');
 var $=function(i){return root.querySelector('[id="'+i+'"]');};
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function fmt(n){return n==null||!Number.isFinite(n)?'–':Math.round(n).toLocaleString('en-US');}
@@ -180,7 +181,7 @@ function drawMap(){
   $('n-map').textContent='('+fmt(arr.length)+' จุดที่มีพิกัด)';
   var noXY=FS.filter(function(s){return s.lat==null;}).length, co=FS.filter(function(s){return s.co;}).length;
   $('mapNote').innerHTML=totalIn?('ระบบที่ไม่มีพิกัดบนแผนที่ '+fmt(noXY)+' ระบบ'+(co?' (รวมพิกัดผิดพื้นที่ '+co+' ระบบ)':'')+' — ยังนับในตัวเลขทั้งหมด'):'';
-  setMapEmpty('heroMapStage',arr.length?'':(totalIn===0?'ไม่พบระบบประปาตามคำค้น/ตัวกรองที่เลือก — ลองเปลี่ยนคำค้นหรือกด "ล้างตัวกรอง"':(data.length===0?'ไม่มีระบบตรงกับ "ชั้นข้อมูล" ที่เลือกบนแผนที่ — ลองเปิดชั้นข้อมูลเพิ่ม':'พบ '+fmt(data.length)+' ระบบ แต่ไม่มีพิกัดให้แสดงบนแผนที่')));
+  setMapEmpty('heroMapStage',arr.length?'':(scopeEmpty&&S.length===0?scopeEmpty:(totalIn===0?'ไม่พบระบบประปาตามคำค้น/ตัวกรองที่เลือก — ลองเปลี่ยนคำค้นหรือกด "ล้างตัวกรอง"':(data.length===0?'ไม่มีระบบตรงกับ "ชั้นข้อมูล" ที่เลือกบนแผนที่ — ลองเปิดชั้นข้อมูลเพิ่ม':'พบ '+fmt(data.length)+' ระบบ แต่ไม่มีพิกัดให้แสดงบนแผนที่'))));
   buildLegend(data,'mapLegend',false);
   var lk=function(x){return x?Array.from(x).sort().join(','):'ALL';};
   var key=[F.d,F.la,F.st,F.rule,F.q,mapState.typesOn?lk(mapState.types):'OFF',mapState.statusOn?lk(mapState.statuses):'OFF',mapState.probOn?lk(mapState.probs):'OFF',lk(mapState.dists)].join('|');
@@ -214,7 +215,7 @@ function probData(){ return FS.filter(function(s){return s.np>0&&(!dfState.d||s.
 function probEmptyMsg(data,n){
   if(n>0&&data.length>0) return '';
   var tot=FS.length, base=FS.filter(function(s){return s.np>0;}).length;
-  if(tot===0) return 'ไม่พบระบบประปาตามคำค้น/ตัวกรองด้านบน — ลองเปลี่ยนคำค้นหรือกด "ล้างตัวกรอง"';
+  if(tot===0) return scopeEmpty&&S.length===0?scopeEmpty:'ไม่พบระบบประปาตามคำค้น/ตัวกรองด้านบน — ลองเปลี่ยนคำค้นหรือกด "ล้างตัวกรอง"';
   if(base===0) return 'พบระบบประปา '+fmt(tot)+' ระบบตามตัวกรอง แต่ไม่มีระบบที่พบปัญหาเลย';
   if(data.length===0) return 'ไม่มีระบบที่ตรงกับตัวกรองในแท็บนี้ (อำเภอ/ประเภท/ปัญหา) — กด "ล้าง" เพื่อดูทั้งหมด';
   return 'พบ '+fmt(data.length)+' ระบบ แต่ไม่มีพิกัดให้แสดงบนแผนที่ (ดูรายการด้านล่าง)';
@@ -465,7 +466,7 @@ function renderChips(){
   Object.keys(F).forEach(function(k){ if(!F[k]||(k==='d'&&options.lockedDistrict)) return; var v=k==='visibility'?({VISIBLE:'แสดง',HIDDEN:'ไม่แสดง',UNKNOWN:'ไม่ทราบ'}[F[k]]):k==='st'?L_ST[F[k]]:k==='rule'?RULE_L[F[k]]:F[k]; h+='<span class="gf-chip"><b>'+LB[k]+':</b> '+esc(v)+' <button type="button" aria-label="ล้าง" onclick="clearF(\''+k+'\')">✕</button></span>'; });
   $('gfChips').innerHTML=h;
   $('efReset').hidden=!Object.keys(F).some(function(k){return F[k]&&!(k==='d'&&options.lockedDistrict);});if($('referenceVisibility'))$('referenceVisibility').value=F.visibility||'';$('efCount').textContent='แสดง '+fmt(FS.length)+' ระบบ จาก '+fmt(S.length)+' · '+fmt(FV.length)+' หมู่บ้าน จาก '+fmt(V.length);
-  var ge=$('gfEmpty'); if(!FS.length&&!FV.length){ ge.hidden=false; ge.textContent='ไม่พบข้อมูลตามตัวกรองที่เลือก — ลองลดเงื่อนไข หรือกด "ล้างตัวกรอง"'; } else if(!FS.length){ ge.hidden=false; ge.textContent='ไม่พบระบบประปาตามตัวกรองนี้ (ยังมีข้อมูลหมู่บ้านที่ตรงเงื่อนไข) — ตัวเลขระบบประปาจะเป็น 0'; } else ge.hidden=true;
+  var ge=$('gfEmpty'); if(scopeEmpty&&S.length===0){ ge.hidden=false; ge.textContent=scopeEmpty; } else if(!FS.length&&!FV.length){ ge.hidden=false; ge.textContent='ไม่พบข้อมูลตามตัวกรองที่เลือก — ลองลดเงื่อนไข หรือกด "ล้างตัวกรอง"'; } else if(!FS.length){ ge.hidden=false; ge.textContent='ไม่พบระบบประปาตามตัวกรองนี้ (ยังมีข้อมูลหมู่บ้านที่ตรงเงื่อนไข) — ตัวเลขระบบประปาจะเป็น 0'; } else ge.hidden=true;
 }
 window.clearF=function(k){F[k]='';syncUi();render();};
 

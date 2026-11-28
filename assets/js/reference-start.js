@@ -3,9 +3,12 @@ import {buildTemporaryPublicScope} from './public-scope.js';
 import {readPublicCache,writePublicCache} from './public-cache.js';
 import {buildSystemDetailHtml} from './system-detail.js';
 import {buildVillageDetailHtml} from './village-detail.js';
+import {resolveAreaRoute,scopeDatasetToArea} from './area-routes.js';
+const U6='พื้นที่นี้ยังไม่มีระบบประปาที่แสดงได้ (ระบบยังไม่มีพิกัด หรือยังไม่มีข้อมูล) — ข้อมูลหมู่บ้านยังดูได้ตามปกติ';
+const route=resolveAreaRoute(location.pathname);
 const status=document.getElementById('referenceStatus');
 let view=null,dataset=null,busy=false,origin='',initialHashHandled=false;
-const refresh=document.createElement('button');refresh.type='button';refresh.className='reference-refresh';refresh.setAttribute('aria-label','รีเฟรชข้อมูล');refresh.innerHTML='<span class="rr-icon" aria-hidden="true">↻</span><span class="rr-text"> รีเฟรช</span>';refresh.id='btnRefresh';document.querySelector('.app-header').append(refresh);
+const refresh=document.createElement('button');refresh.type='button';refresh.className='reference-refresh';refresh.setAttribute('aria-label','รีเฟรชข้อมูล');refresh.innerHTML='<span class="rr-icon" aria-hidden="true">↻</span><span class="rr-text"> รีเฟรช</span>';refresh.id='btnRefresh';document.querySelector('.gf-title').append(refresh);
 function syncHash(){
  if(!view)return;
  const hash=location.hash;
@@ -35,8 +38,8 @@ function detail(id,kind){
  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});dialog.addEventListener('close',()=>{dialog.remove();if(trigger&&trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});document.body.append(dialog);dialog.showModal();
 }
 function apply(raw,dataOrigin){
- dataset=VWSReferenceModel.adaptDataset(raw,{audience:'PUBLIC'});origin=dataOrigin;
- if(view)view.render({dataset});else view=VWSReferenceView.mount({root:document,audience:'PUBLIC',dataset,onOpenSystem:id=>detail(id,'system'),onOpenVillage:id=>detail(id,'village')});
+ const areaRaw=route.dataNames?scopeDatasetToArea(raw,route.dataNames):raw;dataset=VWSReferenceModel.adaptDataset(areaRaw,{audience:'PUBLIC'});origin=dataOrigin;
+ if(view)view.render({dataset});else view=VWSReferenceView.mount({root:document,audience:'PUBLIC',dataset,scopeEmptyMessage:route.dataNames?U6:'',onOpenSystem:id=>detail(id,'system'),onOpenVillage:id=>detail(id,'village')});
  status.textContent=dataOrigin==='CACHE'?'แสดงข้อมูลที่บันทึกไว้ ยังไม่ได้ตรวจสอบกับข้อมูลล่าสุด':'โหลดข้อมูลล่าสุดแล้ว';
  if(!initialHashHandled){initialHashHandled=true;syncHash();}
 }
@@ -48,5 +51,20 @@ async function reload(){
 }
 refresh.addEventListener('click',reload);
 window.addEventListener('hashchange',syncHash);
+if(route.kind==='invalid'){
+ refresh.remove();
+ for(const sel of ['#gfBar','.main-nav','#view-exec','#view-detail']){const el=document.querySelector(sel);if(el)el.hidden=true;}
+ const nf=document.createElement('section');nf.className='gf-empty';nf.id='areaNotFound';nf.setAttribute('role','status');nf.innerHTML='<h2>ไม่พบพื้นที่</h2><p><a href="/">กลับหน้าจังหวัด</a></p>';
+ document.querySelector('header.app-header')?.insertAdjacentElement('afterend',nf);
+ document.title='ไม่พบพื้นที่ – กว๊านกักเก็บ แดชบอร์ดประปาหมู่บ้าน จังหวัดพะเยา';
+}else{
+ if(route.kind==='authority'||route.kind==='district'){
+  const brand=document.querySelector('.header-brand'),eb=brand?.querySelector('.eyebrow');
+  if(eb)eb.textContent=`กว๊านกักเก็บ แดชบอร์ดประปาหมู่บ้าน · ${route.label}`;
+  document.title=`${route.label} – กว๊านกักเก็บ แดชบอร์ดประปาหมู่บ้าน จังหวัดพะเยา`;
+  document.getElementById('fd').closest('label').hidden=true;
+  if(route.kind==='authority')document.getElementById('fla').closest('label').hidden=true;
+ }
 try{const cached=await Promise.race([readPublicCache(),new Promise(resolve=>setTimeout(()=>resolve(null),800))]);if(cached?.status==='HIT')apply(cached.record.data,'CACHE');}catch{}
 await reload();
+}

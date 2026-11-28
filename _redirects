@@ -1,0 +1,4 @@
+/authority    /    302
+/district     /    302
+/authority/*  /index.html  200
+/district/*   /index.html  200
