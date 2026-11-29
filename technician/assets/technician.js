@@ -11,6 +11,7 @@
     token: storageGet(TOKEN_KEY),
     user: null,
     bootstrap: null,
+    areas: [],
     dashboard: null,
     villageById: new Map(),
     filteredSystems: [],
@@ -154,7 +155,7 @@
   function invalidateTechnicians(){state.technicianRequest++;state.technicians=[];state.selectedTechnician=null;state.techniciansLoadedToken='';accountsRequest=null;$('techniciansTableBody').replaceChildren();$('techniciansMobileList').replaceChildren();}
   function userIdentity(user){return user?`${user.userId||user.username||''}|${user.role||''}`:'';}
   function setCurrentUser(user){if(userIdentity(state.user)!==userIdentity(user))invalidateTechnicians();state.user=user||null;}
-  function clearSession(){window.VWSReferenceTechnician?.destroy(); state.refreshRequest++;state.dashboardIntent++;state.refreshStatusIntent++;state.selectionRequest++;state.historyRequest++;state.token='';setCurrentUser(null);state.bootstrap=null;state.dashboard=null;state.savedSummary=null;state.dashboardAppliedRequest=0;dashboardRequest=null;queuedDashboardRequest=null;systemRequests.clear();setRefreshStatus();state.datasetGeneration++;state.selectedSystem=null;state.villageById=new Map();state.filteredSystems=[];state.editTouched.clear();state.sharedVillageIds.clear();pendingDelete=null;lastSystemTrigger=null;activeWorkspace='dashboard';lastDashboardId='overview';$('historySystemId').value='';$('historyList').className='history-list empty-state';$('historyList').textContent='ระบุรหัสระบบเพื่อดูประวัติ';$('systemDialogBody').replaceChildren();$('editFields').replaceChildren();$('saveSummaryBody').replaceChildren();$('systemsTableBody').replaceChildren();$('systemsMobileList').replaceChildren();setSystemDetailStatus();setError('editError');setError('deleteError');$('dashboardWorkspace').classList.remove('hidden');$('historyPanel').classList.add('hidden');$('techniciansPanel').classList.add('hidden');document.querySelectorAll('dialog[open]:not(#busyOverlay)').forEach(d=>d.close());if(document.querySelector('body > .swal2-container'))window.Swal?.close?.();if(['#historyPanel','#techniciansPanel'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search);window.VWSTechnicianMap?.clear();storageRemove(TOKEN_KEY); }
+  function clearSession(){window.VWSReferenceTechnician?.destroy(); state.refreshRequest++;state.dashboardIntent++;state.refreshStatusIntent++;state.selectionRequest++;state.historyRequest++;state.token='';setCurrentUser(null);state.bootstrap=null;state.areas=[];state.dashboard=null;state.savedSummary=null;state.dashboardAppliedRequest=0;dashboardRequest=null;queuedDashboardRequest=null;systemRequests.clear();setRefreshStatus();state.datasetGeneration++;state.selectedSystem=null;state.villageById=new Map();state.filteredSystems=[];state.editTouched.clear();state.sharedVillageIds.clear();pendingDelete=null;lastSystemTrigger=null;activeWorkspace='dashboard';lastDashboardId='overview';$('historySystemId').value='';$('historyList').className='history-list empty-state';$('historyList').textContent='ระบุรหัสระบบเพื่อดูประวัติ';$('systemDialogBody').replaceChildren();$('editFields').replaceChildren();$('saveSummaryBody').replaceChildren();$('systemsTableBody').replaceChildren();$('systemsMobileList').replaceChildren();setSystemDetailStatus();setError('editError');setError('deleteError');$('dashboardWorkspace').classList.remove('hidden');$('historyPanel').classList.add('hidden');$('techniciansPanel').classList.add('hidden');document.querySelectorAll('dialog[open]:not(#busyOverlay)').forEach(d=>d.close());if(document.querySelector('body > .swal2-container'))window.Swal?.close?.();if(['#historyPanel','#techniciansPanel'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search);window.VWSTechnicianMap?.clear();storageRemove(TOKEN_KEY); }
   function startDashboardRequest(intentId=++state.dashboardIntent){
     const requestId=++state.refreshRequest,token=state.token;
     const operation=(async()=>{const dash=unwrap(await api('data.dashboard',{token:token,filters:{}}));assertDashboard(dash);return{dash:dash,requestId:requestId,intentId:intentId,token:token};})();
@@ -219,24 +220,24 @@
       const error=new Error(boot.featureFlags?.technicianDistrictScope===true?'บัญชีช่างยังไม่ได้รับมอบหมายอำเภอ กรุณาติดต่อผู้ดูแลระบบ':'ระบบยังไม่พร้อมจำกัดสิทธิ์ช่างตามอำเภอ กรุณาติดต่อผู้ดูแลระบบ');
       error.code='ACCOUNT_DISTRICT_REQUIRED';throw error;
     }
-    state.bootstrap=boot; setCurrentUser(boot.user); renderCurrentUser();
+    state.bootstrap=boot; state.areas=Array.isArray(boot.areas)?boot.areas:[]; setCurrentUser(boot.user); renderCurrentUser();
     const dashboardResult=await requestDashboard(false);if(!acceptDashboardResult(dashboardResult))throw new Error('คำขอข้อมูลแดชบอร์ดถูกแทนที่ กรุณาลองใหม่');
     const canManageAccounts=hasPermission('MANAGE_TECHNICIANS');
     if(!canManageAccounts)invalidateTechnicians();
     $('techniciansAccountButton').classList.toggle('hidden',!canManageAccounts);
     $('techniciansPanel').classList.add('hidden');
     if(!canManageAccounts&&location.hash==='#techniciansPanel')history.replaceState(null,'',location.pathname+location.search);
-    showApp(); renderDashboard(); if(!window.VWSReferenceTechnician)window.VWSTechnicianMap?.locateAutomatically(); requestAnimationFrame(()=>restoreSection());
+    showApp(); renderDashboard(); renderCurrentUser(); if(!window.VWSReferenceTechnician)window.VWSTechnicianMap?.locateAutomatically(); requestAnimationFrame(()=>restoreSection());
   }
 
   async function resume(){
     if(!state.token){showLogin();return;}
     showBoot();
     try{ const me=unwrap(await api('auth.me',{token:state.token})); setCurrentUser(me.user); await bootstrapAndLoad(); }
-    catch(e){ if(['SESSION_INVALID','SESSION_REVOKED','SESSION_EXPIRED','SESSION_IDLE_EXPIRED','AUTH_INVALID','AUTH_ACCOUNT_DISABLED','AUTH_ACCOUNT_DELETED','ACCOUNT_DISTRICT_REQUIRED'].includes(e.code)){clearSession();showLogin();if(e.code==='ACCOUNT_DISTRICT_REQUIRED')setError('loginError',e.message);}else{state.user=null;state.bootstrap=null;state.dashboard=null;showBoot('ยังตรวจสอบการเข้าสู่ระบบไม่สำเร็จ',true);} }
+    catch(e){ if(['SESSION_INVALID','SESSION_REVOKED','SESSION_EXPIRED','SESSION_IDLE_EXPIRED','AUTH_INVALID','AUTH_ACCOUNT_DISABLED','AUTH_ACCOUNT_DELETED','ACCOUNT_DISTRICT_REQUIRED','ACCOUNT_AREA_REQUIRED'].includes(e.code)){clearSession();showLogin();if(e.code==='ACCOUNT_DISTRICT_REQUIRED'||e.code==='ACCOUNT_AREA_REQUIRED')setError('loginError',e.message);}else{state.user=null;state.bootstrap=null;state.areas=[];state.dashboard=null;showBoot('ยังตรวจสอบการเข้าสู่ระบบไม่สำเร็จ',true);} }
   }
 
-  function renderCurrentUser(){ const district=String(state.user?.district||'').trim(); $('headerDistrictBadge').textContent=state.user?.role==='TECHNICIAN'&&district?`ช่างอำเภอ${district}`:''; $('headerDistrictBadge').classList.toggle('hidden',state.user?.role!=='TECHNICIAN'||!district); const name=state.user?.displayName||state.user?.username||'-',role=label(state.user?.role),showRole=role&&role!=='-'&&name.trim().toLocaleLowerCase('th')!==role.trim().toLocaleLowerCase('th'); $('currentUserName').textContent=name; $('currentUserRole').textContent=role; $('currentUserRole').classList.toggle('hidden',!showRole); $('mobileCurrentUserName').textContent=name; $('mobileCurrentUserRole').textContent=role; $('mobileCurrentUserRole').classList.toggle('hidden',!showRole); $('mobileAccountButton').setAttribute('aria-label',`เมนูบัญชีผู้ใช้ ${name}${showRole?` ${role}`:''}`); }
+  function renderCurrentUser(){ const areaText=String(state.user?.areaLabel||(state.user?.district?`ช่างอำเภอ${state.user.district}`:'')).trim(); $('headerDistrictBadge').textContent=state.user?.role==='TECHNICIAN'&&areaText?areaText:''; $('headerDistrictBadge').classList.toggle('hidden',state.user?.role!=='TECHNICIAN'||!areaText); const refScope=document.querySelector('#referenceDashboard .reference-account-scope'); if(refScope)refScope.textContent=state.user?.role==='TECHNICIAN'?areaText:'ผู้ดูแลระบบ · ทุกอำเภอ'; const name=state.user?.displayName||state.user?.username||'-',role=label(state.user?.role),showRole=role&&role!=='-'&&name.trim().toLocaleLowerCase('th')!==role.trim().toLocaleLowerCase('th'); $('currentUserName').textContent=name; $('currentUserRole').textContent=role; $('currentUserRole').classList.toggle('hidden',!showRole); $('mobileCurrentUserName').textContent=name; $('mobileCurrentUserRole').textContent=role; $('mobileCurrentUserRole').classList.toggle('hidden',!showRole); $('mobileAccountButton').setAttribute('aria-label',`เมนูบัญชีผู้ใช้ ${name}${showRole?` ${role}`:''}`); }
   function assertDashboard(dash){if(!dash||!Array.isArray(dash.villages)||!Array.isArray(dash.waterSystems)||!Array.isArray(dash.waterSources))throw new Error('รูปแบบข้อมูลแดชบอร์ดไม่ถูกต้อง');}
 
   function renderDashboard(){
@@ -517,11 +518,12 @@
   function technicianActions(u){const id=escapeHtml(u.userId);return u.status==='DELETED'?'':`<button class="mini-btn" data-tech-action="edit" data-id="${id}">แก้ไข</button>${u.status==='ACTIVE'?`<button class="mini-btn" data-tech-action="disable" data-id="${id}">ปิด</button>`:''}${u.status==='DISABLED'?`<button class="mini-btn primary" data-tech-action="enable" data-id="${id}">เปิด</button>`:''}<button class="mini-btn" data-tech-action="reset" data-id="${id}">รีเซ็ตรหัสผ่าน</button><button class="mini-btn danger" data-tech-action="delete" data-id="${id}">ลบบัญชี</button>`;}
   function renderTechnicians(){
     const body=$('techniciansTableBody'),mobile=$('techniciansMobileList'),visible=state.technicians.filter(u=>u.status!=='DELETED');
+    const techHeaders=document.querySelectorAll('#techniciansPanel thead th');if(techHeaders[2])techHeaders[2].textContent='พื้นที่';
     if(!visible.length){body.innerHTML='<tr><td colspan="6" class="empty-row">ยังไม่มีบัญชีช่างเทคนิค</td></tr>';mobile.innerHTML='<p class="empty-state">ยังไม่มีบัญชีช่างเทคนิค</p>';return;}
-    body.innerHTML=visible.map(u=>`<tr><td><strong>${escapeHtml(u.username)}</strong><div class="system-id">${escapeHtml(u.userId)}</div></td><td>${escapeHtml(u.displayName)}</td><td>${escapeHtml(u.district||'ยังไม่กำหนด')}</td><td><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></td><td>${escapeHtml(fmtDate(u.lastLoginAt))}</td><td><div class="row-actions">${technicianActions(u)}</div></td></tr>`).join('');
-    mobile.innerHTML=visible.map(u=>`<article class="technician-mobile-card"><div class="technician-mobile-head"><div><strong>${escapeHtml(u.displayName)}</strong><span>${escapeHtml(u.username)} · ${escapeHtml(u.userId)}</span></div><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></div><p>อำเภอ: ${escapeHtml(u.district||'ยังไม่กำหนด')}</p><p>เข้าสู่ระบบล่าสุด: ${escapeHtml(fmtDate(u.lastLoginAt))}</p><div class="technician-mobile-actions">${technicianActions(u)}</div></article>`).join('');
+    body.innerHTML=visible.map(u=>`<tr><td><strong>${escapeHtml(u.username)}</strong><div class="system-id">${escapeHtml(u.userId)}</div></td><td>${escapeHtml(u.displayName)}</td><td>${escapeHtml(u.areaLabel||'ยังไม่กำหนด')}</td><td><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></td><td>${escapeHtml(fmtDate(u.lastLoginAt))}</td><td><div class="row-actions">${technicianActions(u)}</div></td></tr>`).join('');
+    mobile.innerHTML=visible.map(u=>`<article class="technician-mobile-card"><div class="technician-mobile-head"><div><strong>${escapeHtml(u.displayName)}</strong><span>${escapeHtml(u.username)} · ${escapeHtml(u.userId)}</span></div><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></div><p>พื้นที่: ${escapeHtml(u.areaLabel||'ยังไม่กำหนด')}</p><p>เข้าสู่ระบบล่าสุด: ${escapeHtml(fmtDate(u.lastLoginAt))}</p><div class="technician-mobile-actions">${technicianActions(u)}</div></article>`).join('');
   }
-  function technicianDistricts(){return [...new Set((state.dashboard?.villages||[]).map(v=>String(v.district||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));}
+  function technicianAreas(){return Array.isArray(state.areas)?state.areas:[];}
   function updateTechPasswordFeedback(submitted=false){
     const input=$('techPassword'),length=input.value.length;
     const validity=length>=8&&length<=128?'valid':length||submitted?'invalid':'';
@@ -534,27 +536,28 @@
   function openTechnicianForm(mode,user=null){
     state.technicianDialogMode=mode;state.selectedTechnician=user;
     $('technicianDialogTitle').textContent=mode==='create'?'สร้างบัญชีช่างเทคนิค':'แก้ไขบัญชีช่างเทคนิค';
-    $('techDistrictOptions').innerHTML=technicianDistricts().map(d=>`<option value="${escapeHtml(d)}"></option>`).join('');
-    $('techUsername').value=user?.username||'';$('techDisplayName').value=user?.displayName||'';$('techDistrict').value=user?.district||'';$('techPassword').value='';
+    const areas=technicianAreas();
+    $('techArea').innerHTML=areas.map(a=>`<option value="${escapeHtml(a.code)}">${escapeHtml(`${a.code} · ${a.label}`)}</option>`).join('');
+    $('techUsername').value=user?.username||'';$('techDisplayName').value=user?.displayName||'';$('techArea').value=user?.areaCode||(areas[0]?.code||'');$('techPassword').value='';
     $('techPasswordLabel').classList.toggle('hidden',mode!=='create');$('techPassword').required=mode==='create';setError('technicianError');updateTechPasswordFeedback();$('technicianDialog').showModal();
   }
   async function saveTechnician(){
-    for(const id of ['techUsername','techDisplayName','techDistrict']){
+    for(const id of ['techUsername','techDisplayName','techArea']){
       if($(id).value.trim())continue;
       setError('technicianError','กรุณากรอกข้อมูลบัญชีให้ครบ');$(id).focus();return;
     }
     if(state.technicianDialogMode==='create'&&!updateTechPasswordFeedback(true)){$('techPassword').focus();return;}
-    const district=$('techDistrict').value.trim();
-    if(!technicianDistricts().includes(district)){setError('technicianError','กรุณาเลือกอำเภอจากรายชื่อ');$('techDistrict').focus();return;}
+    const areaCode=$('techArea').value.trim();
+    if(!technicianAreas().some(a=>a.code===areaCode)){setError('technicianError','กรุณาเลือกรหัสพื้นที่จากรายชื่อ');$('techArea').focus();return;}
     if(!beginMutation($('technicianDialog')))return;
     const mode=state.technicianDialogMode,busy=showBusy(mode==='create'?'กำลังสร้างบัญชี...':'กำลังบันทึกบัญชี...');
     try{
       if(mode==='create'){
-        unwrap(await api('technicians.create',authPayload({request:{username:$('techUsername').value,displayName:$('techDisplayName').value,district,password:$('techPassword').value,clientInfo:clientInfo()}})));
+        unwrap(await api('technicians.create',authPayload({request:{username:$('techUsername').value,displayName:$('techDisplayName').value,areaCode,password:$('techPassword').value,clientInfo:clientInfo()}})));
         toast('สร้างบัญชีช่างเทคนิคแล้ว');
       }else{
         const u=state.selectedTechnician;
-        unwrap(await api('technicians.update',authPayload({request:{userId:u.userId,expectedVersion:u.recordVersion,username:$('techUsername').value,displayName:$('techDisplayName').value,district,clientInfo:clientInfo()}})));
+        unwrap(await api('technicians.update',authPayload({request:{userId:u.userId,expectedVersion:u.recordVersion,username:$('techUsername').value,displayName:$('techDisplayName').value,areaCode,clientInfo:clientInfo()}})));
         toast('แก้ไขบัญชีช่างเทคนิคแล้ว');
       }
       $('technicianDialog').close();$('techPassword').value='';invalidateTechnicians();await loadTechnicians({force:true,withBusy:false});
