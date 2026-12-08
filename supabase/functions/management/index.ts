@@ -14,8 +14,8 @@ function unhex(v){if(!/^[0-9a-f]{64}$/i.test(v))throw fail('CRYPTO_CONFIGURATION
 async function seal(secret,value){const key=await crypto.subtle.importKey('raw',unhex(secret),'AES-GCM',false,['encrypt']);const iv=crypto.getRandomValues(new Uint8Array(12));const bytes=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(value)));return btoa(String.fromCharCode(...iv))+'.'+btoa(String.fromCharCode(...new Uint8Array(bytes)));}
 async function open(secret,cipher){const [a,b]=cipher.split('.');const key=await crypto.subtle.importKey('raw',unhex(secret),'AES-GCM',false,['decrypt']);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:Uint8Array.from(atob(a),c=>c.charCodeAt(0))},key,Uint8Array.from(atob(b),c=>c.charCodeAt(0)))));}
 function jwtClaims(token){try{return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));}catch{throw fail('AUTH_INVALID');}}
-function password(value){if(typeof value!=='string'||value.length<8||value.length>128)throw fail('VALIDATION_FAILED','กรุณากำหนดรหัสผ่านอย่างน้อย 8 ตัวอักษร และไม่เกิน 128 ตัวอักษร');}
-function knownError(e){const source=e.code||e.mgmtCode||String(e.message||'');const names=['WORKFLOW_RETIRED','CONFLICT','FORBIDDEN','NOT_FOUND','SESSION_INVALID','SESSION_EXPIRED','SESSION_REVOKED','SESSION_IDLE_EXPIRED','AUTH_INVALID','AUTH_ACCOUNT_DISABLED','AUTH_ACCOUNT_DELETED','AUTH_PASSWORD_CHANGE_REQUIRED','ACCOUNT_DISTRICT_REQUIRED','VALIDATION_FAILED','IMMUTABLE_FIELD','IDEMPOTENCY_REQUIRED','IDEMPOTENCY_CONFLICT','USERNAME_IN_USE','PROCESSING_NOT_READY','RAW_FIRST_REQUIRED','BASE_EXPIRED','TOMBSTONED','AUTH_JOB_PENDING','RATE_LIMITED','SYNC_CONFIGURATION','UNKNOWN_COMMIT'];return names.find(n=>source===n||source.includes(' '+n)||source.startsWith(n))||'SERVER_ERROR';}
+function password(value){if(typeof value!=='string'||value.length<6||value.length>128)throw fail('VALIDATION_FAILED','กรุณากำหนดรหัสผ่านอย่างน้อย 6 ตัวอักษร และไม่เกิน 128 ตัวอักษร');}
+function knownError(e){const source=e.code||e.mgmtCode||String(e.message||'');const names=['UNAUTHORIZED','WORKFLOW_RETIRED','CONFLICT','FORBIDDEN','NOT_FOUND','SESSION_INVALID','SESSION_EXPIRED','SESSION_REVOKED','SESSION_IDLE_EXPIRED','AUTH_INVALID','AUTH_ACCOUNT_DISABLED','ACCOUNT_DISABLED','AUTH_ACCOUNT_DELETED','AUTH_PASSWORD_CHANGE_REQUIRED','ACCOUNT_DISTRICT_REQUIRED','ACCOUNT_AREA_REQUIRED','ACCOUNTS_MOVED','VALIDATION_FAILED','IMMUTABLE_FIELD','IDEMPOTENCY_REQUIRED','IDEMPOTENCY_CONFLICT','USERNAME_IN_USE','PROCESSING_NOT_READY','RAW_FIRST_REQUIRED','BASE_EXPIRED','TOMBSTONED','AUTH_JOB_PENDING','RATE_LIMITED','SYNC_CONFIGURATION','UNKNOWN_COMMIT'];return names.find(n=>source===n||source.includes(' '+n)||source.startsWith(n))||'SERVER_ERROR';}
 
 return {fail:fail,sha:sha,stable:stable,requestHash:requestHash,seal:seal,open:open,jwtClaims:jwtClaims,password:password,knownError:knownError};
 })();
@@ -3377,10 +3377,127 @@ function createEngine({rpc,auth,env,processor}){
   return await rpc('auth_job_finish',{t,mid,auth_id:id,session_id:session,new_cipher:newCipher});
  }catch(e){await rpc('auth_job_fail',{t,mid,code:knownError(e)}).catch(()=>{});throw fail('AUTH_JOB_PENDING','การดำเนินการบัญชียังรอตรวจสอบ กรุณาลองซ้ำด้วยรายการเดิม');}
  }
+ async function verifyChannelSignature(secret,p,noncePrefix){
+  const cleanSecret=String(secret||'').trim();
+  if(!cleanSecret||!p||typeof p!=='object'||Array.isArray(p))throw fail('UNAUTHORIZED');
+  const innerAction=typeof p.action==='string'?p.action.trim():'';
+  const tsNum=Number(p.ts);
+  const nonce=typeof p.nonce==='string'?p.nonce.trim():'';
+  const bodyJson=typeof p.bodyJson==='string'?p.bodyJson:null;
+  const rawSig=typeof p.sig==='string'?p.sig:typeof p.signature==='string'?p.signature:'';
+  const sig=rawSig.trim().toLowerCase();
+  if(!innerAction||!Number.isFinite(tsNum)||nonce.length<8||nonce.length>128||bodyJson===null||!/^[0-9a-f]{64}$/.test(sig))throw fail('UNAUTHORIZED');
+  if(Math.abs(Date.now()-tsNum)>300000)throw fail('UNAUTHORIZED');
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(cleanSecret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const sigBytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`${innerAction}\n${String(p.ts)}\n${nonce}\n${bodyJson}`)));
+  const expected=[...sigBytes].map(v=>v.toString(16).padStart(2,'0')).join('');
+  let diff=expected.length^sig.length;
+  for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^sig.charCodeAt(i);
+  if(diff!==0)throw fail('UNAUTHORIZED');
+  const nonceOk=await rpc('sa_nonce_use',{nonce:`${noncePrefix}${nonce}`,ttl_seconds:600});
+  if(nonceOk!==true)throw fail('UNAUTHORIZED');
+  let body={};
+  if(bodyJson){try{body=JSON.parse(bodyJson);}catch{throw fail('UNAUTHORIZED');}}
+  if(!body||typeof body!=='object'||Array.isArray(body))throw fail('UNAUTHORIZED');
+  return{innerAction,body};
+ }
+ async function verifySuperadminSignature(p){
+  const verified=await verifyChannelSignature(env.SUPERADMIN_SUPABASE_SECRET,p,'');
+  if(!verified.innerAction.startsWith('superadmin.'))throw fail('UNAUTHORIZED');
+  return verified;
+ }
+ async function verifyDeSignature(p){
+  const verified=await verifyChannelSignature(env.DE_SUPABASE_SECRET,p,'de:');
+  if(!verified.innerAction.startsWith('de.'))throw fail('UNAUTHORIZED');
+  return verified;
+ }
+ async function deAccountJob(innerAction,req){
+  const credential=req.password;password(credential);
+  const safe={...req};delete safe.password;const actor=safe.actor||{};delete safe.actor;
+  if(innerAction==='de.accounts.create')safe.role='TECHNICIAN';
+  safe.identityDomain=env.AUTH_IDENTITY_DOMAIN;if(!safe.identityDomain)throw fail('SYNC_CONFIGURATION');
+  let mid=safe.mutationId||crypto.randomUUID();delete safe.mutationId;
+  const rhash=await hashPayload(innerAction,safe);
+  const rpcBegin=innerAction==='de.accounts.create'?'de_account_create_begin':'de_account_reset_begin';
+  const begin=await rpc(rpcBegin,{p:safe,actor,mid,rhash,cipher:await seal(env.TOKEN_ENCRYPTION_KEY,{password:credential})});
+  if(begin.state==='COMMITTED')return begin.result;
+  mid=begin.jobId||mid;
+  const job=await rpc('sa_auth_job_state',{mid});const creds=await open(env.TOKEN_ENCRYPTION_KEY,job.credential_cipher);
+  try{
+   let id=job.target_auth_id;
+   if(innerAction==='de.accounts.create'){if(id){await auth.setPassword(id,creds.password);}else{const u=await auth.create(job.provider_identity,creds.password);id=u.id||u.user?.id;}}
+   else await auth.setPassword(id,creds.password);
+   return await rpc('de_auth_job_finish',{mid,auth_id:id,actor});
+  }catch(e){await rpc('sa_auth_job_fail',{mid,code:knownError(e)}).catch(()=>{});throw fail('AUTH_JOB_PENDING','การดำเนินการบัญชียังรอตรวจสอบ กรุณาลองซ้ำด้วยรายการเดิม');}
+ }
+ async function handleDeAction(p){
+  const {innerAction,body}=await verifyDeSignature(p);
+  if(innerAction==='de.auth.verify'){
+   const uname=String(body.username||'').trim();
+   const pw=typeof body.password==='string'?body.password:'';
+   const loginKey=await sha('login:'+uname.toLowerCase());
+   if(!await rpc('rate_limit',{key:loginKey,max_count:5,seconds:900}))throw fail('RATE_LIMITED','ลองใหม่ภายหลัง');
+   const profile=uname?await rpc('de_auth_profile',{username:uname}):null;
+   if(!profile||!pw){await auth.login('unknown-login@'+env.AUTH_IDENTITY_DOMAIN,pw||'invalid-password').catch(()=>{});throw fail('AUTH_INVALID','Username หรือ Password ไม่ถูกต้อง');}
+   let s;try{s=await auth.login(profile.identity,pw);}catch{throw fail('AUTH_INVALID','Username หรือ Password ไม่ถูกต้อง');}
+   try{
+    if(profile.status!=='ACTIVE')throw fail('ACCOUNT_DISABLED','บัญชีนี้ถูกปิดใช้งาน');
+    await rpc('login_success',{key:loginKey});
+    return{ok:true,user:{username:profile.username,displayName:profile.displayName,role:profile.role,areaCode:profile.areaCode??null,status:profile.status}};
+   }finally{
+    if(s?.access_token)await auth.logout(s.access_token).catch(()=>{});
+   }
+  }
+  if(innerAction==='de.accounts.list')return rpc('de_accounts_list',{});
+  if(innerAction==='de.accounts.create'||innerAction==='de.accounts.resetPassword')return deAccountJob(innerAction,body);
+  if(innerAction==='de.accounts.setStatus'){
+   const reqPayload={userId:body.userId,expectedVersion:body.expectedVersion,status:body.status};
+   const mid=body.mutationId||crypto.randomUUID();
+   return rpc('de_account_set_status',{p:reqPayload,actor:body.actor||{},mid,rhash:await hashPayload(innerAction,reqPayload)});
+  }
+  throw fail('VALIDATION_FAILED');
+ }
+ async function saAccountJob(innerAction,req){
+  const credential=req.password;password(credential);
+  const safe={...req};delete safe.password;const actor=safe.actor||{};delete safe.actor;
+  if(innerAction==='superadmin.accounts.create'){
+   const role=safe.role===undefined||safe.role===null||safe.role===''?'TECHNICIAN':String(safe.role).trim().toUpperCase();
+   if(role!=='TECHNICIAN'&&role!=='ADMIN')throw fail('VALIDATION_FAILED');
+   safe.role=role;
+   if(role==='ADMIN')delete safe.areaCode;
+  }
+  safe.identityDomain=env.AUTH_IDENTITY_DOMAIN;if(!safe.identityDomain)throw fail('SYNC_CONFIGURATION');
+  let mid=safe.mutationId||crypto.randomUUID();delete safe.mutationId;
+  const rhash=await hashPayload(innerAction,safe);
+  const rpcBegin=innerAction==='superadmin.accounts.create'?'sa_account_create_begin':'sa_account_reset_begin';
+  const begin=await rpc(rpcBegin,{p:safe,actor,mid,rhash,cipher:await seal(env.TOKEN_ENCRYPTION_KEY,{password:credential})});
+  if(begin.state==='COMMITTED')return begin.result;
+  mid=begin.jobId||mid;
+  const job=await rpc('sa_auth_job_state',{mid});const creds=await open(env.TOKEN_ENCRYPTION_KEY,job.credential_cipher);
+  try{
+   let id=job.target_auth_id;
+   if(innerAction==='superadmin.accounts.create'){if(id){await auth.setPassword(id,creds.password);}else{const u=await auth.create(job.provider_identity,creds.password);id=u.id||u.user?.id;}}
+   else await auth.setPassword(id,creds.password);
+   return await rpc('sa_auth_job_finish',{mid,auth_id:id,actor});
+  }catch(e){await rpc('sa_auth_job_fail',{mid,code:knownError(e)}).catch(()=>{});throw fail('AUTH_JOB_PENDING','การดำเนินการบัญชียังรอตรวจสอบ กรุณาลองซ้ำด้วยรายการเดิม');}
+ }
+ async function handleSuperadminAction(p){
+  const {innerAction,body}=await verifySuperadminSignature(p);
+  if(innerAction==='superadmin.accounts.list')return rpc('sa_accounts_list',{});
+  if(innerAction==='superadmin.accounts.create'||innerAction==='superadmin.accounts.resetPassword')return saAccountJob(innerAction,body);
+  if(innerAction==='superadmin.accounts.setStatus'){
+   const reqPayload={userId:body.userId,expectedVersion:body.expectedVersion,status:body.status};
+   const mid=body.mutationId||crypto.randomUUID();
+   return rpc('sa_account_set_status',{p:reqPayload,actor:body.actor||{},mid,rhash:await hashPayload(innerAction,reqPayload)});
+  }
+  throw fail('VALIDATION_FAILED');
+ }
  async function management(envelope,clientKey='unknown'){
  function safeKeys(v,depth=0){if(depth>30)throw fail('VALIDATION_FAILED');if(!v||typeof v!=='object')return;for(const k of Object.keys(v)){if(['__proto__','prototype','constructor'].includes(k))throw fail('VALIDATION_FAILED');safeKeys(v[k],depth+1);}}safeKeys(envelope);
  if(envelope?.version!==2||typeof envelope.action!=='string'||!envelope.payload||Array.isArray(envelope.payload))throw fail('VALIDATION_FAILED');
  const a=envelope.action,p=envelope.payload,req=p.request||{},mid=p.mutationId||null;
+ if(a==='superadmin')return handleSuperadminAction(p);
+ if(a==='de')return handleDeAction(p);
  if(a==='auth.login'){
   const loginKey=await sha('login:'+String(p.username).trim().toLowerCase());if(!await rpc('rate_limit',{key:loginKey,max_count:5,seconds:900})||!await rpc('rate_limit',{key:await sha('ip:'+clientKey),max_count:60,seconds:900}))throw fail('RATE_LIMITED');
   const mapping=await rpc('login_identity',{username:String(p.username||'')});if(!mapping){await auth.login('unknown-login@'+env.AUTH_IDENTITY_DOMAIN,String(p.password||'')).catch(()=>{});throw fail('AUTH_INVALID','ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');}
@@ -3401,8 +3518,8 @@ function createEngine({rpc,auth,env,processor}){
   return execute(t,a,{...req,intended:intended(current.system,req.patch,dash.villages)},mid,await hashPayload(a,req));
  }
  if(['data.deleteWaterSystem'].includes(a))return execute(t,a,req,mid,await hashPayload(a,req));
- if(['technicians.create','technicians.resetPassword','auth.changePassword'].includes(a))return accountJob(t,a,req,mid,await hashPayload(a,req));
- if(['technicians.update','technicians.disable','technicians.enable','technicians.delete'].includes(a))return rpc('account_mutate',{t,act:a,p:req,mid,rhash:await hashPayload(a,req)});
+ if(a==='auth.changePassword')return accountJob(t,a,req,mid,await hashPayload(a,req));
+ if(['technicians.create','technicians.update','technicians.resetPassword','technicians.disable','technicians.enable','technicians.delete'].includes(a))throw fail('ACCOUNTS_MOVED','จัดการบัญชีได้ที่ DE');
  if(a.startsWith('sheets.')||a==='data.directSyncStatus')throw fail('WORKFLOW_RETIRED','การแก้ไขผ่าน Google Sheets ยุติแล้ว กรุณาใช้เว็บไซต์');
  if(a==='auth.jobStatus')return rpc('job_receipt',{t,mid:p.jobId});
  if(a==='data.revision')return rpc('revision',{t});
@@ -3416,7 +3533,7 @@ function createEngine({rpc,auth,env,processor}){
  async function handle(request){const id=crypto.randomUUID();try{const u=new URL(request.url);let data;if(request.method==='GET'&&(u.pathname.endsWith('/public')||u.pathname.endsWith('/public-data'))){data=await rpc('public_snapshot',{});if(!data)throw fail('SYNC_NOT_READY');return Response.json(data,{headers:{'Cache-Control':'no-store'}});}
   const text=await request.text();if(new TextEncoder().encode(text).length>256000)throw fail('VALIDATION_FAILED');
   data=await management(JSON.parse(text),request.headers.get('x-forwarded-for')?.split(',')[0]||'unknown');return Response.json({success:true,data,meta:{requestId:id,serverAt:new Date().toISOString()}},{headers:{'Cache-Control':'no-store'}});
- }catch(e){const code=knownError(e);const message=({CONFLICT:'ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดรายการล่าสุด',FORBIDDEN:'คุณไม่มีสิทธิ์ดำเนินการนี้',SESSION_INVALID:'กรุณาเข้าสู่ระบบใหม่',USERNAME_IN_USE:'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว'})[code]||e.mgmtSafeMessage||'ระบบไม่สามารถดำเนินการได้ กรุณาลองใหม่';return Response.json({success:false,error:{code,message},meta:{requestId:id}},{status:200,headers:{'Cache-Control':'no-store'}});}}
+ }catch(e){const code=knownError(e);const message=({CONFLICT:'ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดรายการล่าสุด',FORBIDDEN:'คุณไม่มีสิทธิ์ดำเนินการนี้',SESSION_INVALID:'กรุณาเข้าสู่ระบบใหม่',USERNAME_IN_USE:'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว',ACCOUNTS_MOVED:'จัดการบัญชีได้ที่ DE',ACCOUNT_DISABLED:'บัญชีนี้ถูกปิดใช้งาน',RATE_LIMITED:'ลองใหม่ภายหลัง'})[code]||e.mgmtSafeMessage||(code==='AUTH_INVALID'&&e.message?e.message:'ระบบไม่สามารถดำเนินการได้ กรุณาลองใหม่');return Response.json({success:false,error:{code,message},meta:{requestId:id}},{status:200,headers:{'Cache-Control':'no-store'}});}}
  return{management,handle};
 }
 

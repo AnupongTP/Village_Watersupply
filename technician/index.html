@@ -653,12 +653,12 @@
 
       <section id="techniciansPanel" class="dashboard-section hidden" data-workspace="technicians">
         <div class="section-heading page-heading">
-          <div><p class="eyebrow">ผู้ดูแลระบบ</p><h2>บัญชีช่างเทคนิค</h2><p class="section-description muted">จัดการบัญชีช่างเทคนิค โดยไม่แสดงรหัสผ่านหรือข้อมูลการเข้าสู่ระบบบนหน้าจอ</p></div>
-          <div class="workspace-heading-actions"><button class="btn btn-outline workspace-return" data-return-dashboard type="button">กลับแดชบอร์ด</button><button id="refreshTechniciansButton" class="btn btn-outline" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i><span>รีเฟรชบัญชี</span></button><button id="createTechnicianButton" class="btn btn-primary" type="button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>สร้างบัญชีช่างเทคนิค</span></button></div>
+          <div><p class="eyebrow">ผู้ดูแลระบบ</p><h2>บัญชีช่างเทคนิค</h2><p id="techniciansMovedNote" class="section-description muted">จัดการบัญชีได้ที่ DE · หน้านี้แสดงรายชื่อเพื่อตรวจสอบเท่านั้น โดยไม่แสดงรหัสผ่านหรือข้อมูลการเข้าสู่ระบบ</p></div>
+          <div class="workspace-heading-actions"><button class="btn btn-outline workspace-return" data-return-dashboard type="button">กลับแดชบอร์ด</button><button id="refreshTechniciansButton" class="btn btn-outline" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i><span>รีเฟรชบัญชี</span></button></div>
         </div>
         <section class="data-card">
           <div class="table-scroll technicians-desktop-table" tabindex="0" aria-label="ตารางบัญชีช่างเทคนิค">
-            <table class="management-table"><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อแสดงผล</th><th>พื้นที่</th><th>สถานะ</th><th>เข้าสู่ระบบล่าสุด</th><th class="actions-column">จัดการ</th></tr></thead><tbody id="techniciansTableBody"></tbody></table>
+            <table class="management-table"><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อแสดงผล</th><th>พื้นที่</th><th>สถานะ</th><th>เข้าสู่ระบบล่าสุด</th></tr></thead><tbody id="techniciansTableBody"></tbody></table>
           </div>
           <div id="techniciansMobileList" class="technicians-mobile-list" aria-live="polite"></div>
         </section>

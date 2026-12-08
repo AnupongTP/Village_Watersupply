@@ -515,13 +515,12 @@
     operation.then(()=>{if(accountsRequest===operation)accountsRequest=null;},()=>{if(accountsRequest===operation)accountsRequest=null;});
     return operation;
   }
-  function technicianActions(u){const id=escapeHtml(u.userId);return u.status==='DELETED'?'':`<button class="mini-btn" data-tech-action="edit" data-id="${id}">แก้ไข</button>${u.status==='ACTIVE'?`<button class="mini-btn" data-tech-action="disable" data-id="${id}">ปิด</button>`:''}${u.status==='DISABLED'?`<button class="mini-btn primary" data-tech-action="enable" data-id="${id}">เปิด</button>`:''}<button class="mini-btn" data-tech-action="reset" data-id="${id}">รีเซ็ตรหัสผ่าน</button><button class="mini-btn danger" data-tech-action="delete" data-id="${id}">ลบบัญชี</button>`;}
   function renderTechnicians(){
     const body=$('techniciansTableBody'),mobile=$('techniciansMobileList'),visible=state.technicians.filter(u=>u.status!=='DELETED');
     const techHeaders=document.querySelectorAll('#techniciansPanel thead th');if(techHeaders[2])techHeaders[2].textContent='พื้นที่';
-    if(!visible.length){body.innerHTML='<tr><td colspan="6" class="empty-row">ยังไม่มีบัญชีช่างเทคนิค</td></tr>';mobile.innerHTML='<p class="empty-state">ยังไม่มีบัญชีช่างเทคนิค</p>';return;}
-    body.innerHTML=visible.map(u=>`<tr><td><strong>${escapeHtml(u.username)}</strong><div class="system-id">${escapeHtml(u.userId)}</div></td><td>${escapeHtml(u.displayName)}</td><td>${escapeHtml(u.areaLabel||'ยังไม่กำหนด')}</td><td><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></td><td>${escapeHtml(fmtDate(u.lastLoginAt))}</td><td><div class="row-actions">${technicianActions(u)}</div></td></tr>`).join('');
-    mobile.innerHTML=visible.map(u=>`<article class="technician-mobile-card"><div class="technician-mobile-head"><div><strong>${escapeHtml(u.displayName)}</strong><span>${escapeHtml(u.username)} · ${escapeHtml(u.userId)}</span></div><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></div><p>พื้นที่: ${escapeHtml(u.areaLabel||'ยังไม่กำหนด')}</p><p>เข้าสู่ระบบล่าสุด: ${escapeHtml(fmtDate(u.lastLoginAt))}</p><div class="technician-mobile-actions">${technicianActions(u)}</div></article>`).join('');
+    if(!visible.length){body.innerHTML='<tr><td colspan="5" class="empty-row">ยังไม่มีบัญชีช่างเทคนิค</td></tr>';mobile.innerHTML='<p class="empty-state">ยังไม่มีบัญชีช่างเทคนิค</p>';return;}
+    body.innerHTML=visible.map(u=>`<tr><td><strong>${escapeHtml(u.username)}</strong><div class="system-id">${escapeHtml(u.userId)}</div></td><td>${escapeHtml(u.displayName)}</td><td>${escapeHtml(u.areaLabel||'ยังไม่กำหนด')}</td><td><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></td><td>${escapeHtml(fmtDate(u.lastLoginAt))}</td></tr>`).join('');
+    mobile.innerHTML=visible.map(u=>`<article class="technician-mobile-card"><div class="technician-mobile-head"><div><strong>${escapeHtml(u.displayName)}</strong><span>${escapeHtml(u.username)} · ${escapeHtml(u.userId)}</span></div><span class="badge ${u.status==='ACTIVE'?'good':u.status==='DISABLED'?'warn':'bad'}">${escapeHtml(label(u.status))}</span></div><p>พื้นที่: ${escapeHtml(u.areaLabel||'ยังไม่กำหนด')}</p><p>เข้าสู่ระบบล่าสุด: ${escapeHtml(fmtDate(u.lastLoginAt))}</p></article>`).join('');
   }
   function technicianAreas(){return Array.isArray(state.areas)?state.areas:[];}
   function updateTechPasswordFeedback(submitted=false){
@@ -615,7 +614,7 @@ $('referenceHistoryButton').addEventListener('click',()=>{const id=state.selecte
     $('editSystemButton').addEventListener('click',openEdit);$('deleteSystemButton').addEventListener('click',openDelete);
     $('editForm').addEventListener('submit',e=>{e.preventDefault();saveEdit();});$('deleteForm').addEventListener('submit',e=>{e.preventDefault();confirmDelete();});$('finalDeleteForm').addEventListener('submit',e=>{e.preventDefault();performConfirmedDelete();});
     $('historySearchButton').addEventListener('click',()=>loadHistory($('historySystemId').value));$('historySystemId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadHistory(e.target.value);}});
-    $('createTechnicianButton').addEventListener('click',()=>openTechnicianForm('create'));
+    $('createTechnicianButton')?.addEventListener('click',()=>openTechnicianForm('create'));
     $('technicianForm').addEventListener('submit',e=>{e.preventDefault();saveTechnician();});
     $('techPassword').addEventListener('input',()=>updateTechPasswordFeedback());
     for(const list of [$('techniciansTableBody'),$('techniciansMobileList')])list.addEventListener('click',e=>{const b=e.target.closest('button[data-tech-action]');if(!b)return;const u=findTech(b.dataset.id);if(!u)return;if(b.dataset.techAction==='edit')openTechnicianForm('edit',u);else openAccountAction(b.dataset.techAction,u);});
